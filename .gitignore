@@ -1,0 +1,23 @@
+# Результати та звіти прогонів (папки лишаються в git завдяки .gitkeep)
+results/*
+reports/*
+!results/.gitkeep
+!reports/.gitkeep
+
+# Newman / Node
+newman/
+node_modules/
+npm-debug.log*
+
+# Секрети та локальні налаштування
+.env
+.env.*
+*.local.json
+postman_environment*.json
+
+# ОС / редактори
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
