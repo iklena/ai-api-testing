@@ -16,6 +16,8 @@ jobs:
     name: Newman regression
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      report_ready: ${{ steps.site.outputs.ready }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -25,15 +27,17 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install Newman
-        run: npm install -g newman@6
+      - name: Install Newman and the htmlextra reporter
+        run: npm install -g newman@6 newman-reporter-htmlextra@1.23.1
 
       - name: Run Petstore collection
         run: |
-          mkdir -p results
+          mkdir -p results reports
           newman run collections/petstore-collection.json \
-            --reporters cli,json \
-            --reporter-json-export results/newman-report.json
+            --reporters cli,json,htmlextra \
+            --reporter-json-export results/newman-report.json \
+            --reporter-htmlextra-export reports/newman-report.html \
+            --reporter-htmlextra-title "Swagger Petstore API regression"
 
       - name: Upload Newman JSON report
         if: always()
@@ -43,3 +47,53 @@ jobs:
           path: results/newman-report.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Upload Newman HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-html-report
+          path: reports/newman-report.html
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Prepare GitHub Pages site
+        id: site
+        if: always()
+        run: |
+          if [ -f reports/newman-report.html ]; then
+            mkdir -p site
+            cp reports/newman-report.html site/index.html
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::HTML report was not generated, nothing to publish"
+          fi
+
+      - name: Upload GitHub Pages artifact
+        if: always() && steps.site.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: Publish report to GitHub Pages
+    needs: newman
+    # Runs on main even when assertions fail (the newman job is then red),
+    # as long as the HTML report was produced.
+    if: ${{ always() && github.ref == 'refs/heads/main' && needs.newman.outputs.report_ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

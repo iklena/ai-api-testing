@@ -6,6 +6,7 @@ reports/*
 
 # Newman / Node
 newman/
+site/
 node_modules/
 npm-debug.log*
 
