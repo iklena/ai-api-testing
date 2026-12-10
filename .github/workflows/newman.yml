@@ -6,14 +6,54 @@ on:
     paths:
       - "collections/petstore-collection.json"
       - ".github/workflows/newman.yml"
+  schedule:
+    # Every Monday at 07:00 UTC. Runs only if the Jira project PET has tickets
+    # with the label api-testing in the status Fixed (see the jira-gate job).
+    - cron: "0 7 * * 1"
   workflow_dispatch:
+    inputs:
+      jira_gate:
+        description: "Run the Jira gate first: the regression runs only if tickets of the Jira project PET with the label api-testing are in the status Fixed (same logic as the weekly schedule)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  # Runs for the weekly schedule and for a manual run with jira_gate = true.
+  # Push and an ordinary manual run skip it and go straight to the regression.
+  jira-gate:
+    name: Jira gate
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.jira_gate) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_regression: ${{ steps.gate.outputs.run_regression }}
+      ticket_count: ${{ steps.gate.outputs.ticket_count }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check Jira login and search for Fixed tickets
+        id: gate
+        env:
+          JIRA_BASE_URL: https://iklena.atlassian.net
+          JIRA_PROJECT: PET
+          JIRA_LABEL: api-testing
+          JIRA_STATUS: Fixed
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: bash .github/scripts/jira-gate.sh
+
   newman:
     name: Newman regression
+    needs: jira-gate
+    # Runs when the gate was not used (push, ordinary manual run), or when the
+    # gate succeeded and found tickets. A failed gate (for example missing
+    # secrets) or an empty result never runs the regression. A scheduled run
+    # can never skip the gate silently.
+    if: ${{ !cancelled() && ((needs.jira-gate.result == 'skipped' && github.event_name != 'schedule') || (needs.jira-gate.result == 'success' && needs.jira-gate.outputs.run_regression == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -76,12 +116,13 @@ jobs:
         with:
           path: site
 
-  deploy:
+  publish-report:
     name: Publish report to GitHub Pages
     needs: newman
-    # Runs on main even when assertions fail (the newman job is then red),
-    # as long as the HTML report was produced.
-    if: ${{ always() && github.ref == 'refs/heads/main' && needs.newman.outputs.report_ready == 'true' }}
+    # Only when Newman really ran (it passed, or it failed on assertions) and
+    # produced the HTML report. Skipped when the gate failed or found nothing
+    # (newman is then skipped), and outside main.
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.newman.result == 'success' || needs.newman.result == 'failure') && needs.newman.outputs.report_ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
