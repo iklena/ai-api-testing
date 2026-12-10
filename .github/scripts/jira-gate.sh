@@ -6,17 +6,18 @@
 #    returns a real, active user. Jira can answer an anonymous request with
 #    HTTP 200 and an empty search result, which would silently look like
 #    "no tickets", so an unauthenticated session must never get this far.
-# 3. Searches GET /rest/api/3/search/jql for tickets with the label
-#    JIRA_LABEL in the status JIRA_STATUS and lists them (with links) in the
-#    run summary.
+# 3. Searches GET /rest/api/3/search/jql for tickets of the project
+#    JIRA_PROJECT with the label JIRA_LABEL in the status JIRA_STATUS and lists
+#    them (with links) in the run summary.
 # 4. Writes run_regression=true|false to $GITHUB_OUTPUT: true only if at
 #    least one ticket was found.
 #
 # Required env: JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN
-# Optional env: JIRA_LABEL (api-testing), JIRA_STATUS (Fixed)
+# Optional env: JIRA_PROJECT (PET), JIRA_LABEL (api-testing), JIRA_STATUS (Fixed)
 set -euo pipefail
 
 JIRA_BASE_URL="${JIRA_BASE_URL%/}"
+JIRA_PROJECT="${JIRA_PROJECT:-PET}"
 JIRA_LABEL="${JIRA_LABEL:-api-testing}"
 JIRA_STATUS="${JIRA_STATUS:-Fixed}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
@@ -80,7 +81,7 @@ fi
 echo "Authenticated in Jira as: ${display_name}"
 
 # --- 3. Search ------------------------------------------------------------
-jql="labels = \"${JIRA_LABEL}\" AND status = \"${JIRA_STATUS}\" ORDER BY key ASC"
+jql="project = \"${JIRA_PROJECT}\" AND labels = \"${JIRA_LABEL}\" AND status = \"${JIRA_STATUS}\" ORDER BY key ASC"
 
 code="$(jira_get "$work/search.json" "$JIRA_BASE_URL/rest/api/3/search/jql" \
   --get \
@@ -110,7 +111,7 @@ more="$(jq -r 'if .isLast == false then "yes" else "no" end' "$work/search.json"
   echo "JQL: \`${jql}\`"
   echo
   if [ "$count" -gt 0 ]; then
-    echo "Found **${count}** ticket(s) with label \`${JIRA_LABEL}\` in status \`${JIRA_STATUS}\`:"
+    echo "Found **${count}** ticket(s) in project \`${JIRA_PROJECT}\` with label \`${JIRA_LABEL}\` in status \`${JIRA_STATUS}\`:"
     echo
     jq -r --arg base "$JIRA_BASE_URL" \
       '.issues[] | "- [\(.key)](\($base)/browse/\(.key)): \(.fields.summary)"' \
@@ -122,7 +123,7 @@ more="$(jq -r 'if .isLast == false then "yes" else "no" end' "$work/search.json"
     echo
     echo "**Regression will run.**"
   else
-    echo "No tickets with label \`${JIRA_LABEL}\` in status \`${JIRA_STATUS}\`."
+    echo "No tickets in project \`${JIRA_PROJECT}\` with label \`${JIRA_LABEL}\` in status \`${JIRA_STATUS}\`."
     echo
     echo "**Regression is skipped** (nothing to verify this week)."
   fi

@@ -81,8 +81,8 @@ Workflow `.github/workflows/newman.yml` — **«AI testing. API regression (Newm
 **Запуск:**
 
 - на `push` у `main`, коли змінюється `collections/petstore-collection.json` або сам workflow;
-- **щотижня за розкладом: щопонеділка о 07:00 UTC**, але лише якщо в Jira є тікети з лейблом `api-testing`
-  у статусі `Fixed` (див. [Щотижневий запуск і Jira gate](#щотижневий-запуск-і-jira-gate));
+- **щотижня за розкладом: щопонеділка о 07:00 UTC**, але лише якщо в Jira є тікети проєкту `PET` з лейблом
+  `api-testing` у статусі `Fixed` (див. [Щотижневий запуск і Jira gate](#щотижневий-запуск-і-jira-gate));
 - вручну: вкладка **Actions** → **AI testing. API regression (Newman)** → **Run workflow** (`workflow_dispatch`).
   Прапорець **`jira_gate`** (за замовчуванням вимкнений) вмикає ту саму перевірку Jira, що й розклад.
 
@@ -105,7 +105,7 @@ Workflow `.github/workflows/newman.yml` — **«AI testing. API regression (Newm
 ### Щотижневий запуск і Jira gate
 
 Розклад: `cron: "0 7 * * 1"`, тобто щопонеділка о **07:00 UTC**. Регресія за розкладом виконується **лише тоді, коли в
-Jira (`https://iklena.atlassian.net`) є тікети з лейблом `api-testing` у статусі `Fixed`**. Це перевіряє job
+Jira (`https://iklena.atlassian.net`) є тікети проєкту `PET` з лейблом `api-testing` у статусі `Fixed`**. Це перевіряє job
 `jira-gate`, який іде перед `newman`.
 
 **Що робить `jira-gate`** (скрипт `.github/scripts/jira-gate.sh`):
@@ -116,7 +116,7 @@ Jira (`https://iklena.atlassian.net`) є тікети з лейблом `api-tes
    (`accountId`). Інакше job падає. Це захист від анонімної відповіді Jira (`200` і 0 тікетів), яку легко
    прийняти за «тікетів немає».
 3. Шукає тікети через `GET /rest/api/3/search/jql` з JQL
-   `labels = "api-testing" AND status = "Fixed" ORDER BY key ASC` (до 100 тікетів).
+   `project = "PET" AND labels = "api-testing" AND status = "Fixed" ORDER BY key ASC` (до 100 тікетів).
 4. Записує знайдені тікети з посиланнями у **summary запуску** (сторінка запуску → **Summary**).
 5. Є тікети → запускається `newman` (і далі `publish-report`). Немає → `newman` і `publish-report` пропускаються,
    запуск зелений, а в summary написано, що тікетів немає. Будь-яка помилка Jira (401, 400, мережа) → job падає,
@@ -156,6 +156,8 @@ gh workflow run "AI testing. API regression (Newman)" --repo iklena/ai-api-testi
 **Важливо знати:**
 
 - Статус `Fixed` має існувати в Jira. Якщо такого статусу немає, пошук поверне `400`, і gate впаде з поясненням.
+- Проєкт, лейбл і статус задано змінними `JIRA_PROJECT`, `JIRA_LABEL` і `JIRA_STATUS` у кроці `jira-gate`
+  у `.github/workflows/newman.yml`; тікети інших проєктів регресію не запускають.
 - Розклад працює лише з файлу в гілці за замовчуванням (`main`), а GitHub може запускати його із затримкою.
 - У публічному репозиторії GitHub вимикає scheduled-workflows після 60 днів без активності в репозиторії;
   тоді їх треба ввімкнути у вкладці **Actions**.

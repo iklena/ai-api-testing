@@ -7,13 +7,13 @@ on:
       - "collections/petstore-collection.json"
       - ".github/workflows/newman.yml"
   schedule:
-    # Every Monday at 07:00 UTC. Runs only if Jira has tickets with the label
-    # api-testing in the status Fixed (see the jira-gate job).
+    # Every Monday at 07:00 UTC. Runs only if the Jira project PET has tickets
+    # with the label api-testing in the status Fixed (see the jira-gate job).
     - cron: "0 7 * * 1"
   workflow_dispatch:
     inputs:
       jira_gate:
-        description: "Run the Jira gate first: the regression runs only if tickets with the label api-testing are in the status Fixed (same logic as the weekly schedule)"
+        description: "Run the Jira gate first: the regression runs only if tickets of the Jira project PET with the label api-testing are in the status Fixed (same logic as the weekly schedule)"
         type: boolean
         default: false
 
@@ -39,6 +39,7 @@ jobs:
         id: gate
         env:
           JIRA_BASE_URL: https://iklena.atlassian.net
+          JIRA_PROJECT: PET
           JIRA_LABEL: api-testing
           JIRA_STATUS: Fixed
           JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
